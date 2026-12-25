@@ -1,0 +1,93 @@
+{
+  "name": "Riverfish AI Assistant (LINE + Sheets + Gemini)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "riverfish-line-webhook",
+        "responseMode": "lastNode"
+      },
+      "name": "LINE Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{$json.body.events[0].message.type}}",
+              "operation": "equals",
+              "value2": "image"
+            }
+          ]
+        }
+      },
+      "name": "Is Delivery Photo?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [480, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const event = $input.first().json.body?.events?.[0] || {};\nconst type = event.message?.type || 'text';\nconst text = event.message?.text || '';\nconst mode = type === 'image' ? 'delivery_ocr'\n  : text.includes('海巡') || text.includes('雷達') ? 'competitor_brief'\n  : text.includes('核准') ? 'approve_draft'\n  : 'reels_from_reviews';\nreturn [{ json: { mode, text, replyToken: event.replyToken || '' } }];"
+      },
+      "name": "Route Intent",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nconst prompt = item.mode === 'delivery_ocr'\n  ? '請從送貨單圖片擷取品項、數量、單價，若字跡模糊請標記 needs_check=true，輸出 JSON 陣列。'\n  : item.mode === 'competitor_brief'\n  ? '彙整中永和火鍋店近期活動與負評，並提出 1 個適合川魚堂 22:30 後的回流活動。'\n  : '根據川魚堂 4.7 星好評與每日限量 20 鍋特色，產出 30 秒 Reels 腳本、分鏡與輪播大綱，並加上藥膳免責提醒。';\nreturn [{ json: { ...item, geminiPrompt: prompt } }];"
+      },
+      "name": "Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 300]
+    }
+  ],
+  "connections": {
+    "LINE Webhook": {
+      "main": [
+        [
+          {
+            "node": "Is Delivery Photo?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Delivery Photo?": {
+      "main": [
+        [
+          {
+            "node": "Route Intent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route Intent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Intent": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
